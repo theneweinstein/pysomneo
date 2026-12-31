@@ -7,10 +7,9 @@ from __future__ import annotations
 import asyncio
 import datetime
 import logging
-import uuid
 from typing import Any
 
-from .api import SomneoClient
+from .api import SomneoClient, SomneoClientError
 from .const import DAYS_TYPE, SOUND_SOURCE_ALARM, STATUS
 from .util import (
     alarms_to_dict,
@@ -105,29 +104,32 @@ class Somneo:
             _LOGGER.warning("Failed to fetch themes: %s", exc)
 
     async def get_device_info(self) -> dict[str, str]:
-        """Get device information via SomneoClient, fallback to defaults if unavailable.
+        """Get device information from the Somneo device description XML.
+
+        Raises:
+            SomneoClientError: If the serial number (cppId) cannot be
+                determined from the device description XML.
 
         Returns:
             Dictionary containing manufacturer, model, modelnumber, and serial
         """
-        device_info: dict[str, str] = {
-            "manufacturer": "Royal Philips Electronics",
-            "model": "Wake-up Light",
-            "modelnumber": "Unknown",
-            "serial": str(uuid.uuid1()),
-        }
-
         root = await self._client.get_description_xml()
-        if root is not None:
-            try:
-                device_info["manufacturer"] = root[1][2].text
-                device_info["model"] = root[1][3].text
-                device_info["modelnumber"] = root[1][4].text
-                device_info["serial"] = root[1][6].text
-            except (IndexError, AttributeError) as e:
-                _LOGGER.warning(
-                    "Failed to parse XML elements, using default device info: %s", e
-                )
+
+        serial = root.findtext(".//{*}cppId")
+        if not serial:
+            raise SomneoClientError(
+                "Could not determine device serial (cppId) from description XML"
+            )
+
+        device_info: dict[str, str] = {
+            "manufacturer": root.findtext(".//{*}manufacturer")
+            or "Royal Philips Electronics",
+            "model": root.findtext(".//{*}modelName")
+            or root.findtext(".//{*}friendlyName")
+            or "Wake-up Light",
+            "modelnumber": root.findtext(".//{*}modelNumber") or "Unknown",
+            "serial": serial,
+        }
 
         _LOGGER.debug("Device info: %s", device_info)
         return device_info

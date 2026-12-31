@@ -283,13 +283,17 @@ class SomneoClient:
         """
         return await self._internal_call("PUT", path, payload=payload)
 
-    async def get_description_xml(self) -> ET.Element | None:
+    async def get_description_xml(self) -> ET.Element:
         """Fetch the device description XML from the Somneo device.
 
         Tries HTTPS first, then HTTP as fallback.
 
+        Raises:
+            SomneoConnectionError: If all connection attempts fail.
+            ET.ParseError: If the XML response cannot be parsed.
+
         Returns:
-            XML root element or None if all attempts failed
+            XML root element
         """
         urls = [
             f"https://{self.host}/upnp/description.xml",
@@ -316,7 +320,7 @@ class SomneoClient:
         if last_exc is not None:
             raise last_exc  # type: ignore[misc]
 
-        return None
+        raise SomneoConnectionError("No URLs available for description XML fetch")
 
     async def get_themes(self) -> dict[str, dict[str, int]]:
         """Get available light and sound themes as a dictionary.
